@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="am">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KING BINGO V12 - REAL TIME</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/seedrandom/3.0.5/seedrandom.min.js"></script>
+    <style>
+        :root { --gold: #ffd700; --dark: #000; --green: #2ecc71; --orange: #f39c12; --red: #ff4757; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--dark); color: #fff; margin: 0; text-align: center; overflow: hidden; }
+        
+        /* Header */
+        .header { display: grid; grid-template-columns: repeat(4, 1fr); background: #111; padding: 10px 0; border-bottom: 2px solid var(--gold); font-size: 12px; }
+        .header b { display: block; color: var(--gold); }
+
+        /* Sync Timer */
+        #sync-banner { background: var(--red); padding: 5px; font-size: 14px; font-weight: bold; display: none; }
+
+        /* Live Table */
+        .game-area { height: 85vh; display: flex; flex-direction: column; }
+        .ball-box { height: 120px; display: flex; align-items: center; justify-content: center; background: radial-gradient(#222, #000); border-bottom: 1px solid #333; }
+        #ball-num { font-size: 85px; font-weight: 900; color: var(--gold); text-shadow: 0 0 15px var(--gold); }
+
+        /* Bottom Fixed Cards (No Scroll) */
+        .my-cards-fixed { 
+            position: fixed; bottom: 0; left: 0; width: 100%; 
+            background: #080808; border-top: 2px solid var(--gold);
+            display: flex; justify-content: center; gap: 5px; padding: 5px 0; z-index: 1000;
+        }
+        .mini-card { width: 31%; background: #fff; border-radius: 4px; padding: 2px; }
+        .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1px; }
+        .cell { aspect-ratio: 1; color: #000; font-size: 12px; font-weight: 900; display: flex; align-items: center; justify-content: center; border: 0.1px solid #ddd; }
+        .cell.marked { background: var(--green) !important; color: #fff !important; }
+        .cell.center { background: var(--gold); font-size: 8px; }
+
+        /* Lobby Pool */
+        .pool { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; padding: 10px; height: 60vh; overflow-y: auto; }
+        .p-btn { background: #111; border: 1px solid #333; height: 60px; border-radius: 5px; font-size: 10px; }
+        .p-btn.taken { border-color: var(--red); color: #666; }
+        .p-btn.selected { border-color: var(--gold); background: #222; }
+
+        .btn-big { background: var(--orange); border: none; padding: 15px; width: 90%; border-radius: 10px; color: #fff; font-size: 18px; font-weight: bold; margin: 10px 0; }
+        .screen { display: none; height: 100vh; } .active { display: block; }
+    </style>
+</head>
+<body>
+
+    <div id="sync-banner">ቀጣይ ጨዋታ ለመጀመር: <span id="timer">00:00</span></div>
+
+    <div id="scr-login" class="screen active">
+        <h1 style="color:var(--gold); margin-top:100px;">KING BINGO</h1>
+        <input type="number" id="phone" placeholder="ስልክ ቁጥር" style="width:80%; padding:15px; margin:10px; border-radius:10px; border:none;">
+        <button class="btn-big" onclick="doLogin()">ግባ</button>
+    </div>
+
+    <div id="scr-lobby" class="screen">
+        <div class="header">
+            <div onclick="alert('CBE: 1000299563387')">Wallet<b id="w-bal">0</b></div>
+            <div>ID<b id="w-id">--</b></div>
+            <div>Online<b id="w-on">0</b></div>
+            <div onclick="doWithdraw()">Withdraw<b>GO</b></div>
+        </div>
+        <div class="pool" id="pool"></div>
+        <button class="btn-big" id="buy-btn" onclick="buyCard()">ካርቴላ ግዛ (10 ETB)</button>
+    </div>
+
+    <div id="scr-live" class="screen">
+        <div class="header">
+            <div>Balls<b id="l-cnt">0</b></div>
+            <div>Prize<b id="l-win">0</b></div>
+            <div style="grid-column: span 2; color:var(--gold);">LIVE BINGO HOUSE</div>
+        </div>
+        <div class="ball-box"><div id="ball-num">-</div></div>
+        <div id="chat" style="height:60px; overflow-y:auto; font-size:11px; color:#888; padding:5px;"></div>
+        
+        <div class="my-cards-fixed" id="live-cards-container"></div>
+        <button onclick="checkWin()" style="position:fixed; bottom:140px; right:10px; background:var(--red); border:none; padding:15px; border-radius:50%; color:#fff; font-weight:bold; z-index:2000;">BINGO</button>
+    </div>
+
+    <script>
+        const amhNumbers = {1:"አንድ", 2:"ሁለት", 3:"ሶስት", 4:"አራት", 5:"አምስት", 6:"ስድስት", 7:"ሰባት", 8:"ስምንት", 9:"ዘጠኝ", 10:"አስር", 11:"አስራ አንድ", 12:"አስራ ሁለት", 13:"አስራ ሶስት", 14:"አስራ አራት", 15:"አስራ አምስት", 16:"አስራ ስድስት", 17:"አስራ ሰባት", 18:"አስራ ስምንት", 19:"አስራ ዘጠኝ", 20:"ሃያ", 21:"ሃያ አንድ", 22:"ሃያ ሁለት", 23:"ሃያ ሶስት", 24:"ሃያ አራት", 25:"ሃያ አምስት", 26:"ሃያ ስድስት", 27:"ሃያ ሰባት", 28:"ሃያ ስምንት", 29:"ሃያ ዘጠኝ", 30:"ሰላሳ", 40:"አርባ", 50:"ሃምሳ", 60:"ስልሳ", 70:"ሰባ", 75:"ሰባ አምስት"};
+        const ethNames = ["አበበ", "ጫላ", "ሙሉጌታ", "ዮናስ", "ዳዊት", "በቀለ", "ኤልያስ", "ሰለሞን", "ዘነበ", "አስቴር", "ሀና", "ሰላም", "ቲጂ", "መሰረት", "ወይንሸት", "ራሄል", "ኪያ", "ኤደን", "ቤቲ", "ሜሮን", "ሄለን", "ሊሊ", "ሳምሪ", "በረከት", "ሱራፌል", "ናቲ", "ጆኒ", "ሮቤል", "ቶማስ", "ሄኖክ", "ታሪኩ", "አሸናፊ", "ደበበ", "ታደሰ", "መኮንን", "ብስራት", "ወርቁ", "ፍቃዱ", "ቢኒያም", "ሚኪ", "ዳኒ", "ፋሲል", "ሰለሞን", "ኪሩቤል", "ኤርሚያስ"];
+
+        let db = JSON.parse(localStorage.getItem('kb_v12')) || {};
+        let myID = "", selected = [], drawn = [], gameActive = false, isBought = false;
+
+        function speakAmharic(n) {
+            let text = "ቁጥር ";
+            if(n <= 20) text += amhNumbers[n];
+            else {
+                let tens = Math.floor(n/10)*10;
+                let ones = n%10;
+                text += amhNumbers[tens] + (ones > 0 ? " " + amhNumbers[ones] : "");
+            }
+            let m = new SpeechSynthesisUtterance(text);
+            m.lang = 'en-US'; // አማርኛ በጎግል ድምፅ ስለሌለ ባለው ድምፅ እንዲያነበው ነው
+            window.speechSynthesis.speak(m);
+        }
+
+        function doLogin() {
+            myID = document.getElementById('phone').value;
+            if(myID.length < 10) return alert("ስልክ ያስገቡ");
+            if(!db[myID]) db[myID] = { bal: 50 };
+            show('scr-lobby'); updateUI(); initPool(); startSync();
+        }
+
+        function initPool() {
+            const p = document.getElementById('pool'); p.innerHTML = "";
+            let seed = Math.floor(Date.now() / 300000);
+            Math.seedrandom(seed);
+            let poolOwners = {};
+            ethNames.sort(() => Math.random() - 0.5).forEach((name, i) => {
+                poolOwners[i+1] = name;
+            });
+
+            for(let i=1; i<=400; i++) {
+                let b = document.createElement('button');
+                b.className = 'p-btn';
+                let owner = poolOwners[i] || "Free";
+                b.innerHTML = `#${i}<br><b style="color:var(--green)">${owner}</b>`;
+                if(owner !== "Free") b.classList.add('taken');
+                b.onclick = () => { if(owner==="Free" && selected.length < 3) selectCard(i, b); };
+                p.appendChild(b);
+            }
+        }
+
+        function selectCard(id, btn) {
+            if(selected.includes(id)) return;
+            selected.push(id); btn.classList.add('selected'); btn.style.borderColor = "var(--gold)";
+        }
+
+        function startSync() {
+            setInterval(() => {
+                let now = new Date();
+                let sec = now.getSeconds();
+                let min = now.getMinutes();
+                let nextGameMin = Math.ceil((min + 0.1) / 5) * 5;
+                if(nextGameMin === 60) nextGameMin = 0;
+                
+                let diffMin = (nextGameMin >= min) ? nextGameMin - min - 1 : (60 - min + nextGameMin - 1);
+                let diffSec = 60 - sec;
+                
+                document.getElementById('sync-banner').style.display = 'block';
+                document.getElementById('timer').innerText = `${diffMin}:${diffSec < 10 ? '0'+diffSec : diffSec}`;
+
+                // ጨዋታው በየ 5 ደቂቃው ዜሮ ሰከንድ ላይ ይጀምራል
+                if(min % 5 === 0 && sec === 0 && !gameActive && isBought) {
+                    launchGame();
+                }
+            }, 1000);
+        }
+
+        function launchGame() {
+            gameActive = true; isBought = false;
+            db[myID].bal -= selected.length * 10; save();
+            show('scr-live');
+            document.getElementById('l-win').innerText = (180 + selected.length) * 10 - 200;
+            
+            const cont = document.getElementById('live-cards-container'); cont.innerHTML = "";
+            selected.forEach(id => {
+                let div = document.createElement('div'); div.className = 'mini-card';
+                div.innerHTML = `<div class="grid" id="g-${id}"></div>`;
+                cont.appendChild(div);
+                generateCardNums(id).forEach((n, i) => {
+                    let c = document.createElement('div'); c.className = 'cell ' + (n==='K'?'center marked':'');
+                    c.innerText = n; c.onclick = () => { if(drawn.includes(parseInt(n))) c.classList.add('marked'); };
+                    document.getElementById(`g-${id}`).appendChild(c);
+                });
+            });
+
+            let loop = setInterval(() => {
+                let s = new Date().getSeconds();
+                let m = new Date().getMinutes();
+                if(m % 5 === 4 && s > 50) { clearInterval(loop); location.reload(); }
+
+                if(s % 4 === 0) {
+                    Math.seedrandom(Math.floor(Date.now()/300000)+"ball");
+                    let all = []; while(all.length<75){let r=Math.floor(Math.random()*75)+1; if(!all.includes(r)) all.push(r);}
+                    let cur = all[drawn.length];
+                    if(cur && !drawn.includes(cur)) {
+                        drawn.push(cur);
+                        document.getElementById('ball-num').innerText = cur;
+                        document.getElementById('l-cnt').innerText = drawn.length;
+                        speakAmharic(cur);
+                    }
+                }
+            }, 1000);
+        }
+
+        function generateCardNums(s) { Math.seedrandom(s); let c=[]; for(let i=0; i<25; i++) c.push(i===12?"K":Math.floor(Math.random()*75)+1); return c; }
+        function buyCard() { if(selected.length>0 && db[myID].bal >= selected.length*10) { isBought=true; alert("ተመዝግበዋል! ጨዋታው ሲጀምር በራሱ ይከፍታል"); } }
+        function show(id) { document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active')); document.getElementById(id).classList.add('active'); }
+        function updateUI() { document.getElementById('w-bal').innerText = db[myID].bal; document.getElementById('w-id').innerText = myID; }
+        function save() { localStorage.setItem('kb_v12', JSON.stringify(db)); }
+        function doWithdraw() { alert("ለ @filimoon21 ይላኩ"); }
+    </script>
+</body>
+</html>
